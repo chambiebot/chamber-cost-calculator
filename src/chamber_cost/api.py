@@ -51,6 +51,18 @@ class ROIDetailedRequest(BaseModel):
     chamber_fee_percent: float = Field(default=15.0, ge=0, le=100, description="Chamber fee %")
 
 
+class MultiJobRequest(BaseModel):
+    """Request model for multi-job cost estimation."""
+    jobs: List[dict] = Field(description="List of job dicts with provider, gpu_type, num_gpus, duration_hours")
+
+
+class UtilizationRequest(BaseModel):
+    """Request model for Chamber utilization metrics."""
+    current_monthly_spend: float = Field(gt=0)
+    current_utilization: float = Field(default=40.0, ge=0, le=100)
+    target_utilization: float = Field(default=80.0, ge=0, le=100)
+
+
 class ReportFormat(str, Enum):
     """Report format options."""
     JSON = "json"
@@ -258,6 +270,28 @@ async def get_pricing_data(
                 pricing_data[p.value] = provider_data
         
         return pricing_data
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/v1/multi-job")
+async def estimate_multi_job(request: MultiJobRequest):
+    """Estimate total cost for multiple training jobs."""
+    try:
+        return cost_calculator.estimate_multi_job(request.jobs)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/v1/utilization-metrics")
+async def utilization_metrics(request: UtilizationRequest):
+    """Get Chamber-specific utilization improvement metrics."""
+    try:
+        return roi_calculator.chamber_utilization_metrics(
+            current_monthly_spend=request.current_monthly_spend,
+            current_utilization=request.current_utilization,
+            target_utilization=request.target_utilization,
+        )
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 

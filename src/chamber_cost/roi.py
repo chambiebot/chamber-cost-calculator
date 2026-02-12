@@ -213,5 +213,37 @@ class ROICalculator:
                 chamber_fee_percent=chamber_fee_percent,
             )
             results[tier_label] = roi
-        
+
         return results
+
+    def chamber_utilization_metrics(
+        self,
+        current_monthly_spend: float,
+        current_utilization: float = DEFAULT_BASELINE_UTILIZATION,
+        target_utilization: float = DEFAULT_CHAMBER_UTILIZATION,
+    ) -> Dict:
+        """
+        Compute Chamber-specific utilization improvement metrics.
+
+        Shows how going from industry-average 40% utilization to Chamber's
+        80% target translates into concrete GPU and cost savings.
+        """
+        utilization_ratio = current_utilization / target_utilization
+        gpus_saved_pct = (1.0 - utilization_ratio) * 100.0
+        effective_gpu_multiplier = target_utilization / current_utilization
+        wasted_spend = current_monthly_spend * (1.0 - utilization_ratio)
+        idle_cost_per_hour = (current_monthly_spend / 730.0) * (
+            1.0 - current_utilization / 100.0
+        )
+
+        return {
+            "current_utilization_pct": round(current_utilization, 1),
+            "target_utilization_pct": round(target_utilization, 1),
+            "utilization_improvement_pct": round(
+                target_utilization - current_utilization, 1
+            ),
+            "effective_gpu_multiplier": round(effective_gpu_multiplier, 2),
+            "gpus_saved_pct": round(gpus_saved_pct, 1),
+            "monthly_wasted_spend": round(wasted_spend, 2),
+            "idle_cost_per_hour": round(idle_cost_per_hour, 2),
+        }

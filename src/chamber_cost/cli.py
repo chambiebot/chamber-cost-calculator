@@ -13,6 +13,7 @@ from rich import box
 from .calculator import CostCalculator, Provider, GPUType, PricingModel
 from .roi import ROICalculator
 from .reports import ReportGenerator
+from .charts import comparison_chart
 
 app = typer.Typer(
     name="chamber-cost",
@@ -176,6 +177,106 @@ def report(
     except Exception as e:
         console.print(f"[red]Error: {e}[/red]")
         raise typer.Exit(1)
+
+
+@app.command()
+def chart(
+    gpu_type: GPUType = typer.Option(..., "--gpu", "-g", help="GPU type"),
+    num_gpus: int = typer.Option(..., "--num-gpus", "-n", help="Number of GPUs"),
+    duration_hours: float = typer.Option(..., "--hours", "-h", help="Training duration in hours"),
+):
+    """Display an ASCII bar chart comparing costs across providers."""
+    calculator = CostCalculator()
+    try:
+        comparison = calculator.compare_all(
+            gpu_type=gpu_type, num_gpus=num_gpus, duration_hours=duration_hours,
+        )
+        console.print()
+        console.print(comparison_chart(comparison))
+        console.print()
+    except Exception as e:
+        console.print(f"[red]Error: {e}[/red]")
+        raise typer.Exit(1)
+
+
+@app.command()
+def utilization(
+    monthly_spend: float = typer.Option(..., "--spend", "-s", help="Current monthly GPU spend"),
+    current_util: float = typer.Option(40.0, "--current-util", help="Current utilization %"),
+    target_util: float = typer.Option(80.0, "--target-util", help="Target utilization %"),
+    json_output: bool = typer.Option(False, "--json", help="Output as JSON"),
+):
+    """Show Chamber-specific utilization improvement metrics (40% -> 80%)."""
+    roi_calc = ROICalculator()
+    try:
+        metrics = roi_calc.chamber_utilization_metrics(
+            current_monthly_spend=monthly_spend,
+            current_utilization=current_util,
+            target_utilization=target_util,
+        )
+        if json_output:
+            console.print_json(data=metrics)
+        else:
+            _display_utilization_metrics(metrics, monthly_spend)
+    except Exception as e:
+        console.print(f"[red]Error: {e}[/red]")
+        raise typer.Exit(1)
+
+
+@app.command()
+def multi_job(
+    jobs_json: str = typer.Option(..., "--jobs", help='JSON array of jobs'),
+    json_output: bool = typer.Option(False, "--json", help="Output as JSON"),
+):
+    """Estimate total cost for multiple training jobs."""
+    import json as _json
+    calculator = CostCalculator()
+    try:
+        jobs = _json.loads(jobs_json)
+        result = calculator.estimate_multi_job(jobs)
+        if json_output:
+            console.print_json(data=result)
+        else:
+            _display_multi_job(result)
+    except Exception as e:
+        console.print(f"[red]Error: {e}[/red]")
+        raise typer.Exit(1)
+
+
+def _display_utilization_metrics(metrics, monthly_spend):
+    """Display Chamber utilization metrics."""
+    console.print("\n[bold cyan]Chamber Utilization Metrics[/bold cyan]\n")
+    table = Table(box=box.ROUNDED, show_header=False)
+    table.add_column("Metric", style="cyan", width=35)
+    table.add_column("Value", style="green")
+    table.add_row("Current Utilization", f"{metrics['current_utilization_pct']}%")
+    table.add_row("Target Utilization (Chamber)", f"{metrics['target_utilization_pct']}%")
+    table.add_row("Utilization Improvement", f"+{metrics['utilization_improvement_pct']}pp")
+    table.add_row("Effective GPU Multiplier", f"{metrics['effective_gpu_multiplier']}x")
+    table.add_row("GPUs Saved", f"{metrics['gpus_saved_pct']}%")
+    table.add_row("Monthly Wasted Spend", f"${metrics['monthly_wasted_spend']:,.2f}")
+    table.add_row("Idle Cost per Hour", f"${metrics['idle_cost_per_hour']:,.2f}")
+    console.print(table)
+
+
+def _display_multi_job(result):
+    """Display multi-job cost estimation."""
+    console.print("\n[bold cyan]Multi-Job Cost Estimation[/bold cyan]\n")
+    table = Table(box=box.ROUNDED)
+    table.add_column("#", style="dim")
+    table.add_column("Provider", style="cyan")
+    table.add_column("GPU", style="yellow")
+    table.add_column("GPUs", justify="right")
+    table.add_column("Hours", justify="right")
+    table.add_column("Cost", style="green", justify="right")
+    for i, job in enumerate(result["jobs"], 1):
+        table.add_row(
+            str(i), job["provider"].upper(), job["gpu_type"],
+            str(job["num_gpus"]), f"{job['duration_hours']:.1f}",
+            f"${job['total_cost']:,.2f}",
+        )
+    console.print(table)
+    console.print(f"\n[bold green]Total: ${result['total_cost']:,.2f} across {result['num_jobs']} jobs[/bold green]")
 
 
 def _display_cost_breakdown(breakdown):

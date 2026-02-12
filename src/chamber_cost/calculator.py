@@ -255,3 +255,34 @@ class CostCalculator:
         )
         
         return breakdown.total_cost
+
+    def estimate_multi_job(
+        self,
+        jobs: List[Dict],
+    ) -> Dict:
+        """
+        Estimate total cost for multiple concurrent/sequential training jobs.
+
+        Each job dict should contain: provider, gpu_type, num_gpus, duration_hours,
+        and optionally pricing_model.
+
+        Returns a summary with per-job breakdowns and aggregate totals.
+        """
+        breakdowns = []
+        total = 0.0
+        for job in jobs:
+            bd = self.calculate_cost(
+                provider=Provider(job["provider"]),
+                gpu_type=GPUType(job["gpu_type"]),
+                num_gpus=job["num_gpus"],
+                duration_hours=job["duration_hours"],
+                pricing_model=PricingModel(job.get("pricing_model", "on_demand")),
+            )
+            breakdowns.append(bd)
+            total += bd.total_cost
+
+        return {
+            "jobs": [b.to_dict() for b in breakdowns],
+            "num_jobs": len(breakdowns),
+            "total_cost": round(total, 2),
+        }
